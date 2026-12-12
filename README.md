@@ -27,6 +27,12 @@ npm test
 npm run build
 ```
 
+## Deploy
+
+Pushes to `main` run the tests, build the app, and publish it to GitHub Pages.
+Enable GitHub Actions as the Pages source in the repository's **Settings →
+Pages**.
+
 ## Technical notes
 
 The interface is a small JavaScript app built with Vite. [chess.js](https://github.com/jhlywa/chess.js)
