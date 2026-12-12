@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en" data-theme="neon">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080d18" />
+    <meta
+      name="description"
+      content="A local two-player chess sandbox for trying out house rules."
+    />
+    <title>Checkpoint</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="wordmark" href="/" aria-label="Checkpoint home">
+          <span class="wordmark-mark" aria-hidden="true">♞</span>
+          <span>checkpoint</span>
+        </a>
+        <div class="header-meta">
+          <p class="header-note">
+            Two players, one screen. No accounts, no clocks, just curiosity.
+          </p>
+          <p class="engine-credit">
+            <span class="engine-credit-item">
+              <span class="engine-credit-icon" aria-hidden="true">✦</span>
+              Powered by chess.js
+            </span>
+            <span class="engine-credit-item">
+              <span class="engine-credit-icon" aria-hidden="true">✧</span>
+              Built by Copilot
+            </span>
+          </p>
+        </div>
+      </header>
+
+      <main class="layout">
+        <section class="game-column" aria-label="Chess game">
+          <section class="board-card" aria-label="Chess board and game status">
+            <div class="player-label player-top">
+              <span class="player-piece" aria-hidden="true">♚</span>
+              <span>Black</span>
+              <span
+                class="turn-indicator"
+                id="black-turn"
+                aria-hidden="true"
+              ></span>
+            </div>
+            <div class="board-frame">
+              <div
+                class="rank-labels"
+                id="rank-labels"
+                aria-hidden="true"
+              ></div>
+              <div
+                class="board"
+                id="board"
+                role="grid"
+                aria-label="Chess board"
+              ></div>
+              <div
+                class="file-labels"
+                id="file-labels"
+                aria-hidden="true"
+              ></div>
+            </div>
+            <div class="player-label player-bottom">
+              <span class="player-piece" aria-hidden="true">♔</span>
+              <span>White</span>
+              <span
+                class="turn-indicator active"
+                id="white-turn"
+                aria-hidden="true"
+              ></span>
+            </div>
+          </section>
+
+          <div class="game-status" aria-live="polite">
+            <span class="status-dot" id="status-dot"></span>
+            <span id="status-text">White to move</span>
+            <span class="check-label" id="check-label" hidden>IN CHECK</span>
+          </div>
+
+          <div class="game-actions">
+            <button
+              class="button button-secondary"
+              id="undo-button"
+              type="button"
+              disabled
+            >
+              <span aria-hidden="true">↶</span> Undo move
+            </button>
+            <button
+              class="button button-secondary"
+              id="reset-button"
+              type="button"
+            >
+              New game <span aria-hidden="true">↻</span>
+            </button>
+          </div>
+        </section>
+
+        <aside class="side-column" aria-label="House rules and themes">
+          <section class="panel rules-panel" aria-label="House rules">
+            <div class="panel-heading">
+              <button
+                class="panel-toggle"
+                type="button"
+                data-panel-toggle="rules"
+                aria-controls="rules-content"
+                aria-expanded="false"
+              >
+                <span class="panel-chevron" aria-hidden="true">›</span>
+                <span class="panel-title">
+                  <span class="panel-title-text" role="heading" aria-level="2">
+                    House rules
+                  </span>
+                  <span class="eyebrow panel-expanded-copy">MAKE IT YOURS</span>
+                  <span class="eyebrow panel-collapsed-copy" id="rules-summary">
+                    3 rules active
+                  </span>
+                </span>
+              </button>
+              <span
+                class="rules-icon"
+                id="rules-collapsed-icon"
+                aria-hidden="true"
+                >◈</span
+              >
+              <button
+                class="rules-help-button"
+                id="rules-help-button"
+                type="button"
+                aria-label="Show Blink instructions"
+                aria-controls="rules-options rules-help"
+                aria-pressed="false"
+                hidden
+              >
+                ?
+              </button>
+            </div>
+            <div class="panel-content" id="rules-content" hidden>
+              <p class="rules-copy">Changes apply right away.</p>
+              <div class="rules-options" id="rules-options">
+                <label class="rule-option">
+                  <span class="rule-symbol blink-symbol" aria-hidden="true"
+                    >♔</span
+                  >
+                  <span class="rule-description">
+                    <strong>Blink</strong>
+                  </span>
+                  <span class="switch">
+                    <input id="blink-rule" type="checkbox" checked />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+                <label class="rule-option">
+                  <span class="rule-symbol" aria-hidden="true">♜</span>
+                  <span class="rule-description">
+                    <strong>Castling</strong>
+                  </span>
+                  <span class="switch">
+                    <input id="castling-rule" type="checkbox" checked />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+                <label class="rule-option">
+                  <span class="rule-symbol rule-pawn" aria-hidden="true"
+                    >♟</span
+                  >
+                  <span class="rule-description">
+                    <strong>En passant</strong>
+                  </span>
+                  <span class="switch">
+                    <input id="en-passant-rule" type="checkbox" checked />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+              </div>
+              <div class="rules-help" id="rules-help" hidden>
+                <h3>Blink</h3>
+                <p>
+                  Select your King, then a highlighted friendly piece to swap
+                  places.
+                </p>
+                <ul>
+                  <li>
+                    Use it only on your turn and when your King is not in check.
+                  </li>
+                  <li>
+                    The King must land on a safe square; Blink cannot capture or
+                    move to an empty square.
+                  </li>
+                  <li>
+                    A pawn that lands on its promotion rank must promote. Pawns
+                    cannot finish on their own back rank.
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel theme-panel" aria-label="Theme picker">
+            <div class="panel-heading">
+              <button
+                class="panel-toggle"
+                type="button"
+                data-panel-toggle="themes"
+                aria-controls="themes-content"
+                aria-expanded="false"
+              >
+                <span class="panel-chevron" aria-hidden="true">›</span>
+                <span class="panel-title">
+                  <span class="panel-title-text" role="heading" aria-level="2">
+                    Themes
+                  </span>
+                  <span class="eyebrow panel-expanded-copy">SET THE MOOD</span>
+                  <span class="eyebrow panel-collapsed-copy" id="theme-summary">
+                    Neon
+                  </span>
+                </span>
+              </button>
+              <span class="rules-icon" aria-hidden="true">◈</span>
+            </div>
+            <div class="panel-content" id="themes-content" hidden>
+              <div class="theme-list" role="group" aria-label="Choose a theme">
+                <button
+                  class="theme-option"
+                  type="button"
+                  data-theme-choice="classic"
+                  aria-pressed="false"
+                >
+                  <span
+                    class="theme-preview classic-preview"
+                    aria-hidden="true"
+                  >
+                    <i></i><i></i><i></i><i></i>
+                  </span>
+                  <span class="theme-description">
+                    <strong>Classic</strong>
+                  </span>
+                  <span class="theme-check" aria-hidden="true">✓</span>
+                </button>
+                <button
+                  class="theme-option"
+                  type="button"
+                  data-theme-choice="terminal"
+                  aria-pressed="false"
+                >
+                  <span
+                    class="theme-preview terminal-preview"
+                    aria-hidden="true"
+                  >
+                    <i></i><i></i><i></i><i></i>
+                  </span>
+                  <span class="theme-description">
+                    <strong>Terminal</strong>
+                  </span>
+                  <span class="theme-check" aria-hidden="true">✓</span>
+                </button>
+                <button
+                  class="theme-option"
+                  type="button"
+                  data-theme-choice="neon"
+                  aria-pressed="true"
+                >
+                  <span class="theme-preview neon-preview" aria-hidden="true">
+                    <i></i><i></i><i></i><i></i>
+                  </span>
+                  <span class="theme-description">
+                    <strong>Neon</strong>
+                  </span>
+                  <span class="theme-check" aria-hidden="true">✓</span>
+                </button>
+              </div>
+            </div>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <dialog
+      class="promotion-dialog"
+      id="promotion-dialog"
+      aria-labelledby="promotion-title"
+    >
+      <form method="dialog" class="promotion-content">
+        <p class="eyebrow">PAWN PROMOTION</p>
+        <h2 id="promotion-title">Choose your piece</h2>
+        <div class="promotion-choices" id="promotion-choices"></div>
+        <button class="cancel-promotion" value="cancel">Cancel</button>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
