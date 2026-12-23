@@ -82,6 +82,62 @@ export function buildBlinkFens(game, from, to, promotion) {
   return { afterFen: fields.join(' '), validationFen };
 }
 
+function isSquareAttacked(board, row, column, attacker) {
+  const pawnRow = row + (attacker === 'w' ? 1 : -1);
+  for (const pawnColumn of [column - 1, column + 1]) {
+    if (board[pawnRow]?.[pawnColumn]?.color === attacker
+      && board[pawnRow][pawnColumn].type === 'p') {
+      return true;
+    }
+  }
+
+  const knightOffsets = [
+    [-2, -1], [-2, 1], [-1, -2], [-1, 2],
+    [1, -2], [1, 2], [2, -1], [2, 1],
+  ];
+  if (knightOffsets.some(([rowOffset, columnOffset]) =>
+    board[row + rowOffset]?.[column + columnOffset]?.color === attacker
+    && board[row + rowOffset][column + columnOffset].type === 'n',
+  )) {
+    return true;
+  }
+
+  for (let rowOffset = -1; rowOffset <= 1; rowOffset += 1) {
+    for (let columnOffset = -1; columnOffset <= 1; columnOffset += 1) {
+      if (rowOffset === 0 && columnOffset === 0) continue;
+      const piece = board[row + rowOffset]?.[column + columnOffset];
+      if (piece?.color === attacker && piece.type === 'k') return true;
+
+      let scanRow = row + rowOffset;
+      let scanColumn = column + columnOffset;
+      while (
+        scanRow >= 0
+        && scanRow < 8
+        && scanColumn >= 0
+        && scanColumn < 8
+      ) {
+        const rayPiece = board[scanRow][scanColumn];
+        if (rayPiece) {
+          if (rayPiece.color === attacker) {
+            const diagonal = rowOffset !== 0 && columnOffset !== 0;
+            if (
+              rayPiece.type === 'q'
+              || (diagonal && rayPiece.type === 'b')
+              || (!diagonal && rayPiece.type === 'r')
+            ) {
+              return true;
+            }
+          }
+          break;
+        }
+        scanRow += rowOffset;
+        scanColumn += columnOffset;
+      }
+    }
+  }
+  return false;
+}
+
 export function getBlinkMoves(game, square, rules) {
   const king = game.get(square);
   if (
@@ -105,8 +161,14 @@ export function getBlinkMoves(game, square, rules) {
       const to = `${FILES[column]}${8 - row}`;
       const needsPromotion = piece.type === 'p'
         && square[1] === (piece.color === 'w' ? '8' : '1');
-      const fens = buildBlinkFens(game, square, to, needsPromotion ? 'q' : undefined);
-      if (fens && !new Chess(fens.validationFen).isCheck()) {
+      const kingOnBackRank = square[1] === '1' || square[1] === '8';
+      if (piece.type === 'p' && kingOnBackRank && !needsPromotion) return;
+      const board = game.board().map((rank) =>
+        rank.map((squarePiece) => squarePiece && { ...squarePiece }),
+      );
+      board[kingRow][kingColumn] = { ...piece };
+      board[row][column] = { ...king };
+      if (!isSquareAttacked(board, row, column, king.color === 'w' ? 'b' : 'w')) {
         blinkMoves.push({
           color: king.color,
           from: square,
@@ -127,7 +189,7 @@ export function getAllowedMoves(game, square, rules) {
   ];
 }
 
-function getPositionKey(fen) {
+export function getPositionKey(fen) {
   const [board, turn, castlingRights, enPassantSquare] = fen.split(' ');
   const hasLegalEnPassant = enPassantSquare !== '-'
     && new Chess(fen).moves({ verbose: true }).some((move) => move.flags.includes('e'));

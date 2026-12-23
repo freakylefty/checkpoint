@@ -21,13 +21,22 @@ const PIECE_NAMES = {
 const FILES = 'abcdefgh';
 const STORAGE_KEY = 'checkpoint.app-state.v1';
 const THEMES = new Set(['classic', 'terminal', 'neon']);
+const GAME_MODES = new Set(['pvp', 'ai']);
+const AI_DIFFICULTIES = new Set(['easy', 'medium', 'hard']);
+const AI_DEPTHS = { easy: 2, medium: 3, hard: 4 };
 
 const game = new Chess();
+let aiWorker;
 const startingFen = game.fen();
 const moveRecords = [];
 const boardElement = document.querySelector('#board');
 const promotionDialog = document.querySelector('#promotion-dialog');
 const promotionChoices = document.querySelector('#promotion-choices');
+const modeDialog = document.querySelector('#mode-dialog');
+const modeForm = document.querySelector('#mode-form');
+const difficultyChoice = document.querySelector('#difficulty-choice');
+const difficultySelect = document.querySelector('#ai-difficulty');
+const cancelNewGameButton = document.querySelector('#cancel-new-game');
 const themeButtons = [...document.querySelectorAll('[data-theme-choice]')];
 const rulesSummary = document.querySelector('#rules-summary');
 const themeSummary = document.querySelector('#theme-summary');
@@ -50,6 +59,14 @@ let selectedSquare = null;
 let legalMoves = [];
 let lastMove = null;
 let rulesHelpVisible = false;
+let gameMode = 'pvp';
+let aiDifficulty = 'medium';
+let aiThinking = false;
+let aiWorkerBusy = false;
+let aiError = false;
+let aiTimer = null;
+let aiRequestId = 0;
+let requireModeSelection = false;
 
 function getRuleState() {
   return {
@@ -84,6 +101,8 @@ function isValidSavedState(state) {
     )
     || typeof state.rulesHelpVisible !== 'boolean'
     || !Array.isArray(state.moveRecords)
+    || (state.gameMode !== undefined && !GAME_MODES.has(state.gameMode))
+    || (state.aiDifficulty !== undefined && !AI_DIFFICULTIES.has(state.aiDifficulty))
   ) {
     return false;
   }
@@ -141,6 +160,8 @@ function getSavedState() {
     rules: getRuleState(),
     panels: { ...expandedPanels },
     rulesHelpVisible,
+    gameMode,
+    aiDifficulty,
   };
 }
 
@@ -178,7 +199,7 @@ function setRulesHelpVisible(visible) {
 
 function restoreSavedState() {
   const state = readSavedState();
-  if (!state) return;
+  if (!state) return false;
 
   game.load(state.fen);
   moveRecords.push(...state.moveRecords);
@@ -203,6 +224,24 @@ function restoreSavedState() {
   rulesCollapsedIcon.hidden = expandedPanels.rules;
   rulesHelpButton.hidden = !expandedPanels.rules;
   setRulesHelpVisible(state.rulesHelpVisible);
+  gameMode = state.gameMode || 'pvp';
+  aiDifficulty = state.aiDifficulty || 'medium';
+  updatePlayerNames();
+  return true;
+}
+
+function updatePlayerNames() {
+  document.querySelector('#white-player-name').textContent = 'White';
+  document.querySelector('#black-player-name').textContent =
+    gameMode === 'ai' ? 'Computer' : 'Black';
+  const difficultyLabel = document.querySelector('#computer-difficulty');
+  difficultyLabel.textContent =
+    `${aiDifficulty[0].toUpperCase()}${aiDifficulty.slice(1)}`;
+  difficultyLabel.hidden = gameMode !== 'ai';
+}
+
+function isAiTurn() {
+  return gameMode === 'ai' && game.turn() === 'b';
 }
 
 function renderBoard() {
@@ -219,6 +258,7 @@ function renderBoard() {
       const isCapture = move && !isBlink && (move.captured || move.flags.includes('e'));
       button.type = 'button';
       button.className = `square ${isLight ? 'light' : 'dark'}`;
+      button.disabled = aiThinking || isAiTurn();
       button.setAttribute('role', 'gridcell');
       const squareLabel = piece
         ? `${PIECE_NAMES[piece.type]} ${piece.color === 'w' ? 'white' : 'black'} on ${square}`
@@ -270,9 +310,15 @@ function renderStatus() {
     moveRecords,
     startingFen,
   );
-  let message = `${colorName} to move`;
+  let message = aiError
+    ? 'Computer could not find a move — undo or start a new game'
+    : aiThinking
+      ? 'Computer thinking…'
+      : `${colorName} to move`;
 
-  if (checkmate) {
+  if (aiError || aiThinking) {
+    checkLabel.hidden = true;
+  } else if (checkmate) {
     message = `Checkmate — ${turn === 'w' ? 'Black' : 'White'} wins`;
   } else if (stalemate) {
     message = 'Draw — stalemate';
@@ -281,10 +327,12 @@ function renderStatus() {
   }
 
   statusText.textContent = message;
-  checkLabel.hidden = !inCheck || isGameOver;
+  checkLabel.hidden = aiError || aiThinking || !inCheck || isGameOver;
   document.querySelector('#status-dot').classList.toggle('finished', isGameOver);
   document.querySelector('#white-turn').classList.toggle('active', turn === 'w' && !isGameOver);
-  document.querySelector('#black-turn').classList.toggle('active', turn === 'b' && !isGameOver);
+  const blackTurn = document.querySelector('#black-turn');
+  blackTurn.classList.toggle('active', turn === 'b' && !isGameOver);
+  blackTurn.classList.toggle('thinking', aiThinking && isAiTurn() && !isGameOver);
   document.querySelector('#undo-button').disabled = moveRecords.length === 0;
 }
 
@@ -293,9 +341,11 @@ function render() {
   renderStatus();
 }
 
-function playMove(from, to, promotion = 'q') {
+function playMove(from, to, promotion) {
   const beforeFen = game.fen();
-  const move = game.move({ from, to, promotion });
+  const chessMove = { from, to };
+  if (promotion) chessMove.promotion = promotion;
+  const move = game.move(chessMove);
   moveRecords.push({
     afterFen: game.fen(),
     beforeFen,
@@ -307,6 +357,7 @@ function playMove(from, to, promotion = 'q') {
   legalMoves = [];
   render();
   saveState();
+  scheduleAiMove();
 }
 
 function playBlink(from, to, promotion) {
@@ -328,6 +379,7 @@ function playBlink(from, to, promotion) {
   legalMoves = [];
   render();
   saveState();
+  scheduleAiMove();
 }
 
 function askForPromotion(from, to, color) {
@@ -367,7 +419,9 @@ function askForBlinkPromotion(from, to, color) {
 
 function handleSquareClick(square) {
   if (
-    getGameState(game, getRuleState(), moveRecords, startingFen).isGameOver
+    aiThinking
+    || isAiTurn()
+    || getGameState(game, getRuleState(), moveRecords, startingFen).isGameOver
     || promotionDialog.open
   ) {
     return;
@@ -402,25 +456,163 @@ function handleSquareClick(square) {
   renderBoard();
 }
 
-document.querySelector('#undo-button').addEventListener('click', () => {
-  const undoneMove = moveRecords.pop();
-  if (undoneMove) {
-    game.load(undoneMove.beforeFen);
-    const previousMove = moveRecords.at(-1);
-    lastMove = previousMove
-      ? { from: previousMove.from, to: previousMove.to }
-      : null;
-    selectedSquare = null;
-    legalMoves = [];
-    render();
-    saveState();
+function cancelAiMove() {
+  if (aiTimer !== null) {
+    window.clearTimeout(aiTimer);
+    aiTimer = null;
   }
+  if (aiWorkerBusy) {
+    aiWorker.terminate();
+    aiWorker = createAiWorker();
+    aiWorkerBusy = false;
+  }
+  aiRequestId += 1;
+  aiThinking = false;
+  aiError = false;
+}
+
+function scheduleAiMove() {
+  if (
+    !isAiTurn()
+    || getGameState(game, getRuleState(), moveRecords, startingFen).isGameOver
+  ) {
+    return;
+  }
+  cancelAiMove();
+  aiThinking = true;
+  render();
+  const requestId = ++aiRequestId;
+  aiTimer = window.setTimeout(() => {
+    aiTimer = null;
+    if (requestId !== aiRequestId) return;
+    aiWorkerBusy = true;
+    aiWorker.postMessage({
+      depth: AI_DEPTHS[aiDifficulty],
+      fen: game.fen(),
+      id: requestId,
+      moveRecords: moveRecords.map((record) => ({ ...record })),
+      rules: getRuleState(),
+      startingFen,
+    });
+  }, 50);
+}
+
+function createAiWorker() {
+  const worker = new Worker(new URL('./chess-ai-worker.js', import.meta.url), {
+    type: 'module',
+  });
+  worker.addEventListener('message', handleAiMessage);
+  worker.addEventListener('error', handleAiWorkerError);
+  return worker;
+}
+
+function handleAiMessage({ data }) {
+  aiWorkerBusy = false;
+  if (data.id !== aiRequestId || !aiThinking) return;
+  aiThinking = false;
+  if (data.error || !data.move) {
+    aiError = true;
+    console.error(
+      'Checkpoint could not make the computer move.',
+      data.error || 'No legal move is available.',
+    );
+    render();
+    return;
+  }
+  try {
+    if (data.move.type === 'blink') {
+      playBlink(
+        data.move.from,
+        data.move.to,
+        typeof data.move.promotion === 'string' ? data.move.promotion : undefined,
+      );
+    } else {
+      playMove(data.move.from, data.move.to, data.move.promotion);
+    }
+  } catch (error) {
+    aiError = true;
+    console.error('Checkpoint could not apply the computer move.', error);
+    render();
+  }
+}
+
+function handleAiWorkerError(event) {
+  if (!aiThinking) return;
+  aiWorkerBusy = false;
+  aiWorker.terminate();
+  aiWorker = createAiWorker();
+  aiThinking = false;
+  aiError = true;
+  console.error('Checkpoint computer worker failed.', event.message);
+  render();
+}
+
+function openNewGameDialog(initial = false) {
+  cancelAiMove();
+  render();
+  modeForm.querySelector(`input[name="game-mode"][value="${gameMode}"]`).checked = true;
+  difficultySelect.value = aiDifficulty;
+  difficultyChoice.hidden = gameMode !== 'ai';
+  cancelNewGameButton.hidden = initial;
+  requireModeSelection = initial;
+  modeDialog.showModal();
+}
+
+document.querySelectorAll('input[name="game-mode"]').forEach((input) => {
+  input.addEventListener('change', () => {
+    difficultyChoice.hidden = input.value !== 'ai';
+  });
 });
 
 document.querySelector('#reset-button').addEventListener('click', () => {
+  openNewGameDialog();
+});
+
+modeForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  gameMode = modeForm.querySelector('input[name="game-mode"]:checked').value;
+  aiDifficulty = difficultySelect.value;
+  requireModeSelection = false;
+  cancelAiMove();
   game.reset();
   moveRecords.length = 0;
   lastMove = null;
+  selectedSquare = null;
+  legalMoves = [];
+  updatePlayerNames();
+  modeDialog.close();
+  render();
+  saveState();
+});
+
+cancelNewGameButton.addEventListener('click', () => {
+  modeDialog.close();
+  scheduleAiMove();
+});
+
+modeDialog.addEventListener('cancel', (event) => {
+  if (requireModeSelection) {
+    event.preventDefault();
+  } else {
+    scheduleAiMove();
+  }
+});
+
+document.querySelector('#undo-button').addEventListener('click', () => {
+  cancelAiMove();
+  let undoCount = gameMode === 'ai' && game.turn() === 'w' && moveRecords.length > 1
+    ? 2
+    : 1;
+  while (undoCount > 0) {
+    const undoneMove = moveRecords.pop();
+    if (!undoneMove) break;
+    game.load(undoneMove.beforeFen);
+    undoCount -= 1;
+  }
+  const previousMove = moveRecords.at(-1);
+  lastMove = previousMove
+    ? { from: previousMove.from, to: previousMove.to }
+    : null;
   selectedSquare = null;
   legalMoves = [];
   render();
@@ -429,6 +621,7 @@ document.querySelector('#reset-button').addEventListener('click', () => {
 
 Object.values(ruleOptions).forEach((input) => {
   input.addEventListener('change', () => {
+    cancelAiMove();
     if (selectedSquare) {
       legalMoves = getAllowedMoves(game, selectedSquare, getRuleState());
     }
@@ -436,6 +629,7 @@ Object.values(ruleOptions).forEach((input) => {
     renderStatus();
     updatePanelSummaries();
     saveState();
+    scheduleAiMove();
   });
 });
 
@@ -477,8 +671,14 @@ promotionDialog.addEventListener('click', (event) => {
   if (event.target === promotionDialog) promotionDialog.close();
 });
 
-restoreSavedState();
+aiWorker = createAiWorker();
+const hasSavedGame = restoreSavedState();
 updatePanelSummaries();
 renderLabels();
 render();
-saveState();
+if (hasSavedGame) {
+  saveState();
+  scheduleAiMove();
+} else {
+  openNewGameDialog(true);
+}

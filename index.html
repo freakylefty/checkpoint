@@ -39,7 +39,8 @@
           <section class="board-card" aria-label="Chess board and game status">
             <div class="player-label player-top">
               <span class="player-piece" aria-hidden="true">♚</span>
-              <span>Black</span>
+              <span id="black-player-name">Black</span>
+              <span class="player-difficulty" id="computer-difficulty" hidden></span>
               <span
                 class="turn-indicator"
                 id="black-turn"
@@ -66,7 +67,7 @@
             </div>
             <div class="player-label player-bottom">
               <span class="player-piece" aria-hidden="true">♔</span>
-              <span>White</span>
+              <span id="white-player-name">White</span>
               <span
                 class="turn-indicator active"
                 id="white-turn"
@@ -289,6 +290,45 @@
         <h2 id="promotion-title">Choose your piece</h2>
         <div class="promotion-choices" id="promotion-choices"></div>
         <button class="cancel-promotion" value="cancel">Cancel</button>
+      </form>
+    </dialog>
+    <dialog
+      class="promotion-dialog mode-dialog"
+      id="mode-dialog"
+      aria-labelledby="mode-title"
+    >
+      <form class="mode-content" id="mode-form">
+        <p class="eyebrow">NEW GAME</p>
+        <h2 id="mode-title">Choose how to play</h2>
+        <fieldset class="mode-choices">
+          <legend>Game mode</legend>
+          <div class="mode-option">
+            <label class="mode-option-label">
+              <input type="radio" name="game-mode" value="pvp" checked />
+              Player vs Player
+            </label>
+          </div>
+          <div class="mode-option mode-option-ai">
+            <label class="mode-option-label">
+              <input type="radio" name="game-mode" value="ai" />
+              Player vs AI
+            </label>
+            <label class="difficulty-choice" id="difficulty-choice">
+              Difficulty
+              <select id="ai-difficulty" name="ai-difficulty">
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </label>
+          </div>
+        </fieldset>
+        <div class="mode-actions">
+          <button class="button button-secondary" id="cancel-new-game" type="button">
+            Cancel
+          </button>
+          <button class="button mode-start" type="submit">Start game</button>
+        </div>
       </form>
     </dialog>
     <script type="module" src="/src/main.js"></script>

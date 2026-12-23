@@ -12,6 +12,8 @@ rules. Share one screen, take turns, and see how a new rule reshapes a game.
   switched off independently.
 
 Standard chess moves, check, promotion, and draws are otherwise in effect.
+Choose local two-player or play as White against the computer as Black, with
+three search-depth difficulty levels (two, three, or four plies).
 
 ![Checkpoint in the Neon theme after White used Blink to swap the king and knight; the previous move is highlighted.](docs/screenshots/neon-blink.png)
 
