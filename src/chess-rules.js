@@ -153,7 +153,8 @@ export function getBlinkMoves(game, square, rules) {
   const blinkMoves = [];
   const kingRow = 8 - Number(square[1]);
   const kingColumn = FILES.indexOf(square[0]);
-  game.board().forEach((rank, row) => {
+  const board = game.board();
+  board.forEach((rank, row) => {
     rank.forEach((piece, column) => {
       if (!piece || piece.color !== king.color || (row === kingRow && column === kingColumn)) {
         return;
@@ -163,12 +164,17 @@ export function getBlinkMoves(game, square, rules) {
         && square[1] === (piece.color === 'w' ? '8' : '1');
       const kingOnBackRank = square[1] === '1' || square[1] === '8';
       if (piece.type === 'p' && kingOnBackRank && !needsPromotion) return;
-      const board = game.board().map((rank) =>
-        rank.map((squarePiece) => squarePiece && { ...squarePiece }),
+      board[kingRow][kingColumn] = piece;
+      board[row][column] = king;
+      const isSafe = !isSquareAttacked(
+        board,
+        row,
+        column,
+        king.color === 'w' ? 'b' : 'w',
       );
-      board[kingRow][kingColumn] = { ...piece };
-      board[row][column] = { ...king };
-      if (!isSquareAttacked(board, row, column, king.color === 'w' ? 'b' : 'w')) {
+      board[kingRow][kingColumn] = king;
+      board[row][column] = piece;
+      if (isSafe) {
         blinkMoves.push({
           color: king.color,
           from: square,

@@ -9,11 +9,38 @@ import {
 const FILES = 'abcdefgh';
 const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
 const PROMOTIONS = ['q', 'r', 'b', 'n'];
+const MOVE_FLAG_BITS = [
+  [1, 'n'],
+  [2, 'c'],
+  [4, 'b'],
+  [8, 'e'],
+  [16, 'p'],
+  [32, 'k'],
+  [64, 'q'],
+];
 const MATE_SCORE = 100000;
 const SEARCH_BLINK_LIMIT = 2;
 
+function toSquare(index) {
+  return `${FILES[index & 0x7]}${8 - (index >> 4)}`;
+}
+
+function getMoveFlags(flags) {
+  return MOVE_FLAG_BITS
+    .filter(([bit]) => flags & bit)
+    .map(([, flag]) => flag)
+    .join('');
+}
+
 export function getAiMoves(game, rules, blinkLimit = SEARCH_BLINK_LIMIT) {
-  const moves = game.moves({ verbose: true }).filter((move) => isMoveAllowed(move, rules));
+  // Verbose moves also build SAN and before/after FEN values for display; search needs only move data.
+  const chessMoves = game['_moves']({ legal: true }).map((move) => ({
+    ...move,
+    flags: getMoveFlags(move.flags),
+    from: toSquare(move.from),
+    to: toSquare(move.to),
+  })).filter((move) => isMoveAllowed(move, rules));
+  const moves = chessMoves;
   const kingSquare = game.board().reduce((square, rank, row) =>
     square || rank.reduce((found, piece, column) =>
       found || (piece?.color === game.turn() && piece.type === 'k'

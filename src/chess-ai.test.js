@@ -10,6 +10,42 @@ import {
 const rules = { blink: true, castling: true, enPassant: true };
 
 describe('chess opponent', () => {
+  it('matches chess.js legal moves with castling, en passant, and promotion rules', () => {
+    const positions = [
+      new Chess(),
+      new Chess('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1'),
+      new Chess('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1'),
+      new Chess('4k3/P7/8/8/8/8/8/4K3 w - - 0 1'),
+    ];
+
+    const ruleSets = [
+      rules,
+      { ...rules, castling: false },
+      { ...rules, enPassant: false },
+      { ...rules, castling: false, enPassant: false },
+    ];
+
+    ruleSets.forEach((testRules) => positions.forEach((game) => {
+      const actual = getAiMoves(game, { ...testRules, blink: false }, Infinity)
+        .map(({ color, from, to, piece, captured, promotion, flags }) => ({
+          color, from, to, piece, captured, promotion, flags,
+        }))
+        .sort((a, b) => `${a.from}${a.to}${a.promotion}`.localeCompare(`${b.from}${b.to}${b.promotion}`));
+      const expected = game.moves({ verbose: true })
+        .map(({ color, from, to, piece, captured, promotion, flags }) => ({
+          color, from, to, piece, captured, promotion, flags,
+        }))
+        .filter((move) => {
+          if (!testRules.castling && (move.flags.includes('k') || move.flags.includes('q'))) return false;
+          if (!testRules.enPassant && move.flags.includes('e')) return false;
+          return true;
+        })
+        .sort((a, b) => `${a.from}${a.to}${a.promotion}`.localeCompare(`${b.from}${b.to}${b.promotion}`));
+
+      expect(actual).toEqual(expected);
+    }));
+  });
+
   it('only offers Blink moves accepted by the position validator', () => {
     const positions = [
       new Chess(),
