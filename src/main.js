@@ -22,8 +22,12 @@ const FILES = "abcdefgh";
 const STORAGE_KEY = "checkpoint.app-state.v1";
 const THEMES = new Set(["classic", "terminal", "neon"]);
 const GAME_MODES = new Set(["pvp", "ai"]);
-const AI_DIFFICULTIES = new Set(["easy", "medium", "hard"]);
-const AI_DEPTHS = { easy: 2, medium: 3, hard: 4 };
+const AI_LEVELS = {
+  easy: { name: "Greg", label: "Easy", depth: 2 },
+  medium: { name: "Gregor", label: "Medium", depth: 3 },
+  hard: { name: "Gregory", label: "Hard", depth: 4 },
+};
+const AI_DIFFICULTIES = new Set(Object.keys(AI_LEVELS));
 
 const game = new Chess();
 let aiWorker;
@@ -251,25 +255,24 @@ function updatePlayerNames() {
   const difficultyLabel = document.querySelector("#computer-difficulty");
   if (gameMode === "ai") {
     whiteLabel.textContent = "You";
-    switch (aiDifficulty) {
-      case "easy":
-        blackLabel.textContent = "Greg";
-        difficultyLabel.textContent = "Easy";
-        break;
-      case "medium":
-        blackLabel.textContent = "Gregor";
-        difficultyLabel.textContent = "Medium";
-        break;
-      case "hard":
-        blackLabel.textContent = "Gregory";
-        difficultyLabel.textContent = "Hard";
-        break;
-    }
+    blackLabel.textContent = AI_LEVELS[aiDifficulty].name;
+    difficultyLabel.textContent = AI_LEVELS[aiDifficulty].label;
   } else {
     whiteLabel.textContent = "White";
     blackLabel.textContent = "Black";
   }
   difficultyLabel.hidden = gameMode !== "ai";
+}
+
+function populateAiDifficultyOptions() {
+  difficultySelect.replaceChildren(
+    ...Object.entries(AI_LEVELS).map(([value, level]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = level.name;
+      return option;
+    }),
+  );
 }
 
 function isAiTurn() {
@@ -537,7 +540,7 @@ function scheduleAiMove() {
     if (requestId !== aiRequestId) return;
     aiWorkerBusy = true;
     aiWorker.postMessage({
-      depth: AI_DEPTHS[aiDifficulty],
+      depth: AI_LEVELS[aiDifficulty].depth,
       fen: game.fen(),
       id: requestId,
       moveRecords: moveRecords.map((record) => ({ ...record })),
@@ -602,6 +605,7 @@ function handleAiWorkerError(event) {
 function openNewGameDialog(initial = false) {
   cancelAiMove();
   render();
+  populateAiDifficultyOptions();
   modeForm.querySelector(
     `input[name="game-mode"][value="${gameMode}"]`,
   ).checked = true;
