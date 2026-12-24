@@ -40,7 +40,11 @@
             <div class="player-label player-top">
               <span class="player-piece" aria-hidden="true">♚</span>
               <span id="black-player-name">Black</span>
-              <span class="player-difficulty" id="computer-difficulty" hidden></span>
+              <span
+                class="player-difficulty"
+                id="computer-difficulty"
+                hidden
+              ></span>
               <span
                 class="turn-indicator"
                 id="black-turn"
@@ -316,15 +320,19 @@
             <label class="difficulty-choice" id="difficulty-choice">
               Difficulty
               <select id="ai-difficulty" name="ai-difficulty">
-                <option value="easy">Easy</option>
-                <option value="medium">Medium</option>
-                <option value="hard">Hard</option>
+                <option value="easy">Greg</option>
+                <option value="medium">Gregor</option>
+                <option value="hard">Gregory</option>
               </select>
             </label>
           </div>
         </fieldset>
         <div class="mode-actions">
-          <button class="button button-secondary" id="cancel-new-game" type="button">
+          <button
+            class="button button-secondary"
+            id="cancel-new-game"
+            type="button"
+          >
             Cancel
           </button>
           <button class="button mode-start" type="submit">Start game</button>
